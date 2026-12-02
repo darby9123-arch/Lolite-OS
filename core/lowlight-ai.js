@@ -1,50 +1,204 @@
-/* Lolite AI — private, local browser inference powered by WebLLM. */
-(()=>{
- const css=`.lowlight-ai{height:100%;margin:-18px;background:#0d1016;display:flex;flex-direction:column;color:#e8edf5}.ai-head{padding:16px 20px;border-bottom:1px solid #292f3a;background:linear-gradient(180deg,#171b27,#11151c)}.ai-head h1{margin:3px 0 7px;font-size:24px}.ai-subtitle{font-size:12px;color:#aab5c5}.ai-status-row{display:flex;align-items:center;gap:9px;flex-wrap:wrap;margin-top:12px}.ai-status{font-size:12px;color:#b6c1d2;flex:1;min-width:150px}.ai-load{padding:8px 12px;border:1px solid #5c56b8;border-radius:8px;background:#262348;color:#fff;font-weight:700;cursor:pointer}.ai-load:disabled{opacity:.55;cursor:wait}.ai-progress{height:4px;background:#262c38;border-radius:5px;overflow:hidden;margin-top:9px}.ai-progress>i{display:block;width:0;height:100%;background:#8c83ff;transition:width .2s}.ai-chat{flex:1;overflow:auto;padding:20px;display:flex;flex-direction:column;align-items:stretch;gap:12px}.ai-msg{max-width:84%;padding:11px 13px;border-radius:12px;line-height:1.5;white-space:pre-wrap;overflow-wrap:anywhere}.ai-user{align-self:flex-end;background:#6f65dc;color:white}.ai-bot{align-self:flex-start;background:#1b212b;border:1px solid #2b3441;color:#dbe1e9}.ai-compose{display:flex;gap:8px;padding:12px;border-top:1px solid #292f3a}.ai-compose textarea{flex:1;min-width:0;min-height:44px;max-height:130px;resize:vertical;background:#11161d;color:#fff;border:1px solid #303845;border-radius:9px;padding:10px;outline:0;font:inherit}.ai-compose button{padding:0 16px;border:0;border-radius:9px;background:#7166df;color:#fff;font-weight:750;cursor:pointer}.ai-compose button:disabled{opacity:.5;cursor:wait}.ai-note{font-size:11px;color:#8e9bad;margin-top:5px}`;
- const st=document.createElement('style');st.textContent=css;document.head.appendChild(st);
- const MODEL='Qwen2-0.5B-Instruct-q4f16_1-MLC';
- let engine=null,loading=false,history=[];
- const escapeText=s=>String(s).replace(/[&<>]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]));
- function page(){return `<div class="lowlight-ai"><header class="ai-head"><div class="muted">LOLITE OS</div><h1>✨ Lolite AI</h1><div class="ai-subtitle">Runs on your device. Your prompts are not sent to an AI server.</div><div class="ai-status-row"><div class="ai-status" id="lowlightStatus">Local model not loaded. First setup downloads the model to this browser.</div><button class="ai-load" id="lowlightLoad" type="button">Load local AI</button></div><div class="ai-progress"><i id="lowlightProgress"></i></div><div class="ai-note">Model: Qwen2 0.5B · Download once, then reuse from browser cache · WebGPU required</div></header><div class="ai-chat" id="lowlightChat"><div class="ai-msg ai-bot">Hi! I’m Lolite AI. I run locally in your browser, so there’s no shared API quota. Select “Load local AI” (or send your first message) to download and prepare the model. The first setup can take a while.</div></div><form class="ai-compose" id="lowlightForm"><textarea id="lowlightInput" placeholder="Ask Lolite AI…" required></textarea><button id="lowlightSend" type="submit">Send</button></form></div>`}
- function status(text,progress){const el=document.getElementById('lowlightStatus');if(el)el.textContent=text;const bar=document.getElementById('lowlightProgress');if(bar&&Number.isFinite(progress))bar.style.width=Math.max(0,Math.min(100,progress))+'%';}
- function addMessage(text,role){const chat=document.getElementById('lowlightChat');const node=document.createElement('div');node.className='ai-msg '+(role==='user'?'ai-user':'ai-bot');node.textContent=text;chat.appendChild(node);chat.scrollTop=chat.scrollHeight;return node;}
- function controls(busy){const load=document.getElementById('lowlightLoad'),send=document.getElementById('lowlightSend');if(load){load.disabled=loading;load.textContent=engine?'Local AI ready':loading?'Loading model…':'Load local AI'}if(send)send.disabled=busy||loading}
- async function loadModel(){
-  if(engine)return engine;
-  if(loading)throw new Error('The local model is already loading. Please wait.');
-  if(!('gpu' in navigator))throw new Error('This browser does not appear to support WebGPU. Try a recent version of Chrome or Edge on a compatible device.');
-  loading=true;controls(true);status('Loading WebLLM runtime…',2);
-  try{
-   const webllm=await import('https://esm.run/@mlc-ai/web-llm');
-   engine=await webllm.CreateMLCEngine(MODEL,{initProgressCallback:p=>{
-    const progress=typeof p.progress==='number'?p.progress*100:undefined;
-    const label=p.text||p.stage||'Preparing local model…';
-    status(progress===undefined?label:`${label} (${Math.round(progress)}%)`,progress);
-   }});
-   status('Local AI is ready. Your messages stay on this device.',100);
-   return engine;
-  }catch(err){engine=null;const msg=err?.message||String(err);status('Could not load the local model. Check WebGPU support and available memory.');throw new Error(msg)}
-  finally{loading=false;controls(false)}
- }
- async function ask(){
-  const input=document.getElementById('lowlightInput');if(!input)return;
-  const message=input.value.trim();if(!message||loading)return;
-  input.value='';addMessage(message,'user');
-  const reply=addMessage('Preparing local model…','bot');controls(true);
-  try{
-   const local=await loadModel();
-   reply.textContent='Thinking…';
-   history.push({role:'user',content:message});
-   const messages=[{role:'system',content:'You are Lolite AI, the friendly built-in assistant for Lolite OS. Be concise, helpful and age-appropriate. Help with Lolite OS, coding, games, school-safe questions and creative ideas. You run locally in the browser. Never claim to have performed actions you did not perform.'},...history.slice(-10)];
-   const result=await local.chat.completions.create({messages,max_tokens:512,temperature:0.7});
-   const answer=result.choices?.[0]?.message?.content;
-   if(!answer)throw new Error('The local model returned an empty response. Please try again.');
-   reply.textContent=answer;history.push({role:'assistant',content:answer});status('Local AI ready · No cloud quota');
-  }catch(err){reply.textContent='Lolite AI: '+(err?.message||'Something went wrong while running the local model.');}
-  finally{controls(false);const chat=document.getElementById('lowlightChat');if(chat)chat.scrollTop=chat.scrollHeight}
- }
- window.lowlightAsk=ask;
- const oldPage=window.page;window.page=function(id){if(id==='lowlight-ai')return page();return oldPage(id)};
- document.addEventListener('click',async e=>{if(e.target?.id==='lowlightLoad'){try{await loadModel()}catch(err){status('Model setup failed: '+(err?.message||'Unknown error'))}}});
- document.addEventListener('submit',e=>{if(e.target?.id==='lowlightForm'){e.preventDefault();ask()}});
+/* Lolite AI keeps the conversation and inference in the current workspace. */
+(() => {
+  'use strict';
+
+  const APP = 'lowlight-ai';
+  const LIMIT = 1600;
+  const INTRO = 'Ask a short question or brainstorm an idea. First setup downloads about 500 MB.';
+  const SYSTEM = {
+    role: 'system',
+    content: 'You are Lolite AI, a helpful assistant. Use earlier messages when answering follow-up questions. ' +
+      'Give short, age-appropriate answers and say when you are unsure. You cannot browse, read files or run commands.'
+  };
+  const style = document.createElement('style');
+  style.textContent = [
+    '.window[data-window-id="lowlight-ai"]>.content{padding:0;overflow:hidden}',
+    '.lowlight-ai{height:100%;min-height:0;background:#0d1016;display:flex;flex-direction:column;color:#e8edf5}',
+    '.lowlight-ai .ai-head{padding:14px 16px;border-bottom:1px solid #292f3a;background:#171b27}',
+    '.lowlight-ai .ai-head h1{margin:0 0 5px;font-size:1.35rem}',
+    '.ai-subtitle,.ai-status{font-size:.825rem;color:#c1cbd8}',
+    '.ai-status-row{display:flex;align-items:center;gap:7px;flex-wrap:wrap;margin-top:10px}',
+    '.ai-status{flex:1;min-width:min(170px,100%);overflow-wrap:anywhere}',
+    '[data-lowlight-state="error"] .ai-status{color:#ffc3c9}',
+    '.ai-load,.ai-compose button{min-height:36px;padding:6px 12px;border:1px solid #6a61c8;border-radius:8px;background:#433a91;color:white;font-weight:700;cursor:pointer}',
+    '.ai-progress{width:100%;height:7px;display:block;margin-top:7px;accent-color:#9b91ff}',
+    '.lowlight-ai [hidden]{display:none !important}',
+    '.ai-chat{flex:1;min-height:0;overflow:auto;padding:16px;display:flex;flex-direction:column;gap:9px}',
+    '.ai-msg{max-width:92%;padding:9px 12px;border-radius:12px;line-height:1.48;white-space:pre-wrap;overflow-wrap:anywhere}',
+    '.ai-user{align-self:flex-end;background:#5148a3;color:white}',
+    '.ai-bot{align-self:flex-start;background:#1b212b;border:1px solid #354052;color:#e8edf5}',
+    '.ai-compose{display:flex;align-items:flex-end;gap:8px;padding:10px;border-top:1px solid #292f3a}',
+    '.ai-compose textarea{flex:1;min-width:0;min-height:42px;max-height:116px;resize:vertical;background:#11161d;color:#fff;border:1px solid #414c5e;border-radius:8px;padding:8px;font:inherit}',
+    '.ai-compose button:disabled{opacity:.55;cursor:wait}',
+    '.lowlight-ai :is(button,textarea):focus-visible{outline:2px solid #c3baff;outline-offset:2px}'
+  ].join('\n');
+  document.head.appendChild(style);
+
+  const byId = id => document.getElementById(id);
+  const escape = text => text.replace(/[&<>]/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' })[char]);
+  let engine = null;
+  let job = null;
+  let forceCPU = false;
+  let draft = '';
+  let status = 'Set up local AI to start.';
+  let state = 'idle';
+  let progress;
+  const conversation = [];
+
+  function messageMarkup(role, text, extra = '') {
+    const type = role === 'user' ? 'user' : 'bot';
+    const label = role === 'user' ? 'You' : 'Lolite AI';
+    return '<div class="ai-msg ai-' + type + '" aria-label="' + label + '"' + extra + '>' + escape(text) + '</div>';
+  }
+
+  function chatMarkup() {
+    const messages = conversation.map(({ role, content }) => messageMarkup(role, content)).join('');
+    const pending = job?.prompt ? messageMarkup('user', job.prompt) +
+      messageMarkup('assistant', job.reply, ' id="lowlightReply"') : '';
+    return messages + pending || messageMarkup('assistant', INTRO);
+  }
+
+  function page() {
+    const loading = state === 'setup';
+    return '<section class="lowlight-ai" data-lowlight-state="' + state + '">' +
+      '<header class="ai-head"><h1>Lolite AI</h1><div class="ai-subtitle">Your messages stay on this device.</div>' +
+      '<div class="ai-status-row"><div class="ai-status" id="lowlightStatus" role="status">' + escape(status) + '</div>' +
+      '<button class="ai-load" id="lowlightLoad" type="button"' + (engine || job ? ' hidden' : '') + '>' +
+      (state === 'error' ? 'Retry setup' : 'Set up AI') + '</button>' +
+      '<button class="ai-load" id="lowlightStop" type="button"' + (job ? '' : ' hidden') + '>Stop</button></div>' +
+      '<progress class="ai-progress" id="lowlightProgress" max="100" aria-label="Model setup progress"' +
+      (loading ? '' : ' hidden') + (Number.isFinite(progress) ? ' value="' + progress + '"' : '') + '></progress></header>' +
+      '<div id="lowlightChat" class="ai-chat" aria-label="Conversation">' + chatMarkup() + '</div>' +
+      '<form class="ai-compose" id="lowlightForm"><textarea id="lowlightInput" aria-label="Message to Lolite AI" ' +
+      'rows="1" maxlength="' + LIMIT + '" placeholder="Ask Lolite AI…" required' + (job ? ' readonly' : '') + '>' +
+      escape(draft) + '</textarea><button id="lowlightSend" type="submit"' + (job ? ' disabled' : '') + '>Send</button></form></section>';
+  }
+
+  function sync() {
+    const label = byId('lowlightStatus');
+    if (!label) return;
+    label.closest('.lowlight-ai').dataset.lowlightState = state;
+    if (label.textContent !== status) label.textContent = status;
+    const load = byId('lowlightLoad');
+    load.hidden = Boolean(engine || job);
+    load.textContent = state === 'error' ? 'Retry setup' : 'Set up AI';
+    byId('lowlightStop').hidden = !job;
+    byId('lowlightInput').readOnly = Boolean(job);
+    byId('lowlightSend').disabled = Boolean(job);
+    const meter = byId('lowlightProgress');
+    meter.hidden = state !== 'setup';
+    if (Number.isFinite(progress)) meter.value = progress;
+    else meter.removeAttribute('value');
+  }
+
+  function setStatus(next, text, percent) {
+    state = next;
+    status = text;
+    progress = percent;
+    sync();
+  }
+
+  function drawChat() {
+    const chat = byId('lowlightChat');
+    if (!chat) return;
+    chat.innerHTML = chatMarkup();
+    chat.scrollTop = chat.scrollHeight;
+  }
+
+  function drawReply(text) {
+    job.reply = text;
+    const reply = byId('lowlightReply');
+    if (!reply) return;
+    const chat = reply.parentElement;
+    const nearBottom = chat.scrollHeight - chat.scrollTop - chat.clientHeight < 64;
+    reply.textContent = text;
+    if (nearBottom) chat.scrollTop = chat.scrollHeight;
+  }
+
+  async function run(prompt = '') {
+    if (job) return;
+    const controller = new AbortController();
+    const { signal } = controller;
+    job = { controller, prompt, reply: 'Preparing local AI…' };
+    if (prompt) {
+      draft = '';
+      byId('lowlightInput').value = '';
+      drawChat();
+    }
+
+    try {
+      if (!engine) {
+        setStatus('setup', 'Loading the AI runtime…');
+        const { createLocalAI } = await import('./lowlight-ai-runtime.mjs?v=local-ai-20261202');
+        engine = await createLocalAI({ signal, forceCPU, onStatus: (text, percent) => setStatus('setup', text, percent) });
+      }
+      signal.throwIfAborted();
+      if (prompt) {
+        setStatus('reply', 'Writing a reply…');
+        drawReply('Thinking…');
+        const question = { role: 'user', content: prompt };
+        let answer = '';
+        for await (const chunk of engine.reply([SYSTEM, ...conversation, question], signal)) {
+          signal.throwIfAborted();
+          answer += chunk;
+          drawReply(answer);
+        }
+        signal.throwIfAborted();
+        answer = answer.trim();
+        if (!answer) throw new Error('Lolite AI returned an empty reply. You can send the message again.');
+        conversation.push(question, { role: 'assistant', content: answer });
+        if (conversation.length > 12) conversation.splice(0, 2);
+      }
+      setStatus('ready', engine.cpu ? 'Ready · CPU mode' : 'Ready · On this device');
+    } catch (error) {
+      if (prompt) draft = prompt;
+      if (signal.aborted) {
+        setStatus(engine ? 'ready' : 'idle', 'Stopped. You can start again whenever you’re ready.');
+      } else {
+        if (engine && error?.name !== 'AIContextError') {
+          forceCPU = true;
+          const failed = engine;
+          engine = null;
+          await failed.close();
+        }
+        setStatus('error', error?.message || 'Lolite AI hit a problem. Try again.');
+      }
+    } finally {
+      const restoreFocus = document.activeElement?.id === 'lowlightStop';
+      job = null;
+      sync();
+      drawChat();
+      const input = byId('lowlightInput');
+      if (input) {
+        input.value = draft;
+        if (restoreFocus) input.focus({ preventScroll: true });
+      }
+    }
+  }
+
+  function ask() {
+    const prompt = byId('lowlightInput')?.value.trim().slice(0, LIMIT);
+    if (prompt) return run(prompt);
+  }
+
+  window.lowlightAsk = ask;
+  const previousPage = window.page;
+  window.page = id => id === APP ? page() : previousPage(id);
+  document.addEventListener('click', event => {
+    if (event.target.id === 'lowlightLoad') void run();
+    if (event.target.id === 'lowlightStop') job?.controller.abort();
+  });
+  document.addEventListener('input', event => {
+    if (event.target.id === 'lowlightInput') draft = event.target.value;
+  });
+  document.addEventListener('submit', event => {
+    if (event.target.id !== 'lowlightForm') return;
+    event.preventDefault();
+    void ask();
+  });
+  document.addEventListener('keydown', event => {
+    if (event.target.id !== 'lowlightInput' || event.key !== 'Enter' || event.shiftKey || event.isComposing) return;
+    event.preventDefault();
+    void ask();
+  });
 })();

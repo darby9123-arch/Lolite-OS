@@ -36,6 +36,11 @@ A Lolite-branded browser desktop with the original Cosmos space interface, apps,
 
 ## Update Log
 
+### Lolite AI — 2026-12-02
+- Lolite AI can now generate replies on your device in CPU mode when GPU acceleration is unavailable.
+- Set up the model once per browser or installed workspace. The initial download is about 500 MB, and later sessions can reuse the cached model.
+- Find Lolite AI in Start search or the App Store. Replies appear as they’re generated, and you can stop a request or retry failed setup.
+
 ### Desktop theme redesign — 2026-11-25
 - Desktop themes now include distinct app launchers, window controls, and matching wallpapers.
 - Switch styles in Home. Use the theme wallpaper switch to return to your own background.

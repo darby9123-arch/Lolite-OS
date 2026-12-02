@@ -23,7 +23,7 @@
     "@resvg/resvg-js": "2.6.2",
     "@fontsource-variable/plus-jakarta-sans": "5.2.8",
     "@supabase/supabase-js": "2.76.1",
-    "@mlc-ai/web-llm": "0.2.79",
+    "@wllama/wllama": "4.0.0",
     "esbuild": "0.25.12",
     "highlight.js": "11.11.1",
     "marked": "15.0.7",

@@ -33,7 +33,10 @@ await build({stdin:{contents:'import hljs from "highlight.js";window.hljs=hljs;'
 // All Three add-ons share one module graph; import maps keep class identities consistent.
 await copy('three/build/three.module.js','three/three.mjs');
 for(const file of ['controls/OrbitControls.js','loaders/OBJLoader.js','loaders/STLLoader.js','loaders/GLTFLoader.js','utils/BufferGeometryUtils.js']) await copy('three/examples/jsm/'+file,'three/'+file);
-await build({entryPoints:[require.resolve('@mlc-ai/web-llm')],bundle:true,minify:true,platform:'browser',format:'esm',outfile:path.join(vendor,'webllm.mjs')});
+await copy('@wllama/wllama/esm/index.min.js','wllama/index.mjs');
+await copy('@wllama/wllama/esm/wasm/wllama.wasm','wllama/wllama.wasm');
+await copy('@wllama/wllama/LICENCE','wllama/LICENCE');
+await fs.copyFile(path.join(root,'licenses/llama.cpp.txt'),path.join(vendor,'wllama/llama.cpp-LICENSE.txt'));
 const fontDir=path.join(packages,'@fontsource-variable/plus-jakarta-sans');
 await fs.cp(path.join(fontDir,'files'),path.join(vendor,'fonts'),{recursive:true});
 let fontCSS=await fs.readFile(path.join(fontDir,'index.css'),'utf8');fontCSS=fontCSS.replaceAll('./files/','./fonts/').replaceAll("'Plus Jakarta Sans Variable'","'Plus Jakarta Sans'");
@@ -52,7 +55,6 @@ const replacements=new Map([
  ['https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js','lolite://app/vendor/xlsx.js'],
  ['https://esm.sh/three@0.169.0/examples/jsm/','lolite://app/vendor/three/'],
  ['https://esm.sh/three@0.169.0','lolite://app/vendor/three/three.mjs'],
- ['https://esm.run/@mlc-ai/web-llm','lolite://app/vendor/webllm.mjs']
 ]);
 for(const name of ['index.html',...(await fs.readdir(path.join(web,'core'))).filter(n=>n.endsWith('.js')).map(n=>'core/'+n)]){
   const file=path.join(web,name);let source=await fs.readFile(file,'utf8');

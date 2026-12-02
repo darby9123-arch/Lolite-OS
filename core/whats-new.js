@@ -3,6 +3,7 @@
 'use strict';
 const URL='README.md',GH='https://github.com/darby9123-arch/Lolite-OS#update-log';
 const fallback=[
+ ['Lolite AI — 2026-12-02','Get replies from Lolite AI on your device, with CPU support, setup progress and a Stop button.'],
  ['Desktop theme redesign — 2026-11-25','Desktop themes now include distinct app launchers, window controls, and matching wallpapers.'],
  ['Workspace themes in Home — 2026-11-25','Preview desktop themes in Home and apply them in one click.'],
  ['Home app redesign — 2026-11-24','Play a random game, apply a wallpaper, and style your desktop icons from Home.'],
